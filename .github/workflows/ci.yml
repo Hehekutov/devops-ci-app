@@ -123,24 +123,20 @@ jobs:
     concurrency:
       group: deploy-devops-vm
       cancel-in-progress: false
+    env:
+      VM_URL: http://192.168.56.101
     steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Deploy the published SHA
+        working-directory: ansible
+        shell: bash
+        run: ansible-playbook site.yml --extra-vars "app_tag=$GITHUB_SHA"
+      - name: Check through Nginx
         shell: bash
         run: |
           set -euo pipefail
-          test -n "${DEVOPS_ANSIBLE_ROOT:-}" || {
-            echo "::error::Set DEVOPS_ANSIBLE_ROOT on the deployment runner"
-            exit 1
-          }
-          cd "$DEVOPS_ANSIBLE_ROOT"
-          ansible-playbook site.yml --extra-vars "app_tag=$GITHUB_SHA"
-      - name: Check the application
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -n "${DEVOPS_HEALTH_URL:-}" || {
-            echo "::error::Set DEVOPS_HEALTH_URL on the deployment runner"
-            exit 1
-          }
-          curl --fail --silent --show-error --max-time 10 "$DEVOPS_HEALTH_URL" |
+          curl --fail --silent --show-error --max-time 10 "$VM_URL/health" |
             python3 -c 'import json,sys; data=json.load(sys.stdin); assert data=={"status":"ok"}, data; print(json.dumps(data))'
+          curl --fail --silent --show-error --max-time 10 "$VM_URL/"
