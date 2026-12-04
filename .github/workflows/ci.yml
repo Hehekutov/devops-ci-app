@@ -113,3 +113,30 @@ jobs:
             docker push --platform linux/amd64 "${IMAGE_NAME}:${tag}" | tee "push-${tag}.log"
             grep -E 'digest: sha256:' "push-${tag}.log"
           done
+
+  deploy:
+    needs: image
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, linux, devops-vm]
+    permissions:
+      contents: read
+    concurrency:
+      group: deploy-devops-vm
+      cancel-in-progress: false
+    env:
+      VM_URL: http://192.168.56.101
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Deploy the published SHA
+        working-directory: ansible
+        shell: bash
+        run: ansible-playbook site.yml --extra-vars "app_tag=$GITHUB_SHA"
+      - name: Check through Nginx
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --max-time 10 "$VM_URL/health" |
+            python3 -c 'import json,sys; data=json.load(sys.stdin); assert data=={"status":"ok"}, data; print(json.dumps(data))'
+          curl --fail --silent --show-error --max-time 10 "$VM_URL/"

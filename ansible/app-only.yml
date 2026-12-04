@@ -1,0 +1,17 @@
+---
+- name: Deploy the application on a lab VM with Docker already configured
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files:
+    - group_vars/all.yml
+  vars:
+    app_manage_docker_group: false
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+  pre_tasks:
+    - name: Require a pinned image tag
+      ansible.builtin.assert:
+        that:
+          - app_tag is match('^[0-9a-f]{40}$')
+  roles:
+    - app
